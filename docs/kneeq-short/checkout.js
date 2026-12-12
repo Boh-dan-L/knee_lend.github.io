@@ -1,143 +1,138 @@
-(function () {
-  function getParam(name) {
-    return new URLSearchParams(window.location.search).get(name);
-  }
+const buildKneeShortAttribution = (function () {
+  const UTM_FIELDS = ["utm_source", "utm_medium", "utm_campaign", "utm_adset", "utm_content", "utm_term"];
+  // Scope these records to this landing. Do not migrate independent v1 keys:
+  // they can already contain fields from multiple unrelated visits.
+  const STATE_KEY = "knee_short_attribution_v2";
+  const TTL_MS = 90 * 24 * 60 * 60 * 1000;
 
   function getCookie(name) {
-    const match = document.cookie.match(new RegExp("(^|;\\s*)" + name + "=([^;]+)"));
-    return match ? decodeURIComponent(match[2]) : null;
-  }
-
-  function uuidv4() {
-    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
-    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, function (c) {
-      const r = Math.random() * 16 | 0;
-      const v = c === "x" ? r : (r & 0x3 | 0x8);
-      return v.toString(16);
-    });
-  }
-
-  function getLS(key) {
     try {
-      return localStorage.getItem(key);
-    } catch (e) {
+      const part = document.cookie.split(";").map(s => s.trim()).find(s => s.startsWith(name + "="));
+      return part ? decodeURIComponent(part.slice(name.length + 1)) : null;
+    } catch (_) {
       return null;
     }
   }
 
-  function setLS(key, value) {
-    try {
-      localStorage.setItem(key, value);
-    } catch (e) {}
+  function getStorage(key) {
+    try { return localStorage.getItem(key); } catch (_) { return null; }
   }
 
-  function saveIfExists(key, value) {
-    if (value !== null && value !== undefined && value !== "") {
-      setLS(key, value);
-    }
+  function setStorage(key, value) {
+    try { localStorage.setItem(key, value); } catch (_) {}
   }
 
-  function ensureExternalId() {
-    let id = getLS("meta_external_id");
-    if (!id) {
-      id = uuidv4();
-      setLS("meta_external_id", id);
-    }
-    return id;
+  function cleanParam(input) {
+    if (typeof input !== "string") return null;
+    const value = input.trim();
+    if (!value || value.length > 256 || /[\u0000-\u001f\u007f{}<>]/.test(value)) return null;
+    // Also reject a literal macro encoded one extra time by an ad template.
+    if (/%7b|%7d|%257b|%257d/i.test(value)) return null;
+    return value;
   }
 
-  function updateStoredMetaCookies() {
-    const currentFbp = getCookie("_fbp");
-    const currentFbc = getCookie("_fbc");
-
-    if (currentFbp && currentFbp !== getLS("meta_fbp")) {
-      setLS("meta_fbp", currentFbp);
-    }
-
-    // Передаємо справжній _fbc без змін. Його creationTime уже в мілісекундах.
-    if (currentFbc && currentFbc !== getLS("meta_fbc")) {
-      setLS("meta_fbc", currentFbc);
-    }
+  function cleanClick(input) {
+    const value = cleanParam(input);
+    return value && /^[A-Za-z0-9_-]{1,255}$/.test(value) ? value : null;
   }
 
-  function waitForMetaCookies(retries, delay) {
-    updateStoredMetaCookies();
-
-    const hasFbp = !!getLS("meta_fbp");
-    const hasFbcOrNoClick = !!getLS("meta_fbc") || !getParam("fbclid");
-    if (hasFbp && hasFbcOrNoClick) return;
-
-    if (retries > 0) {
-      setTimeout(function () {
-        waitForMetaCookies(retries - 1, delay);
-      }, delay);
-    }
+  function cleanTime(input, now) {
+    const value = Number(input);
+    return Number.isSafeInteger(value) && value > 0 && value <= now && now - value < TTL_MS ? value : null;
   }
 
-  const utm = {
-    utm_source: getParam("utm_source"),
-    utm_medium: getParam("utm_medium"),
-    utm_campaign: getParam("utm_campaign"),
-    utm_adset: getParam("utm_adset"),
-    utm_content: getParam("utm_content"),
-    utm_term: getParam("utm_term")
+  function cleanFbc(input, click, now) {
+    if (!input || !click) return null;
+    const match = /^fb\.\d+\.(\d{13})\.([A-Za-z0-9_-]{1,255})$/.exec(input);
+    return match && match[2] === click && cleanTime(match[1], now) ? input : null;
+  }
+
+  function cleanTouch(raw, now) {
+    if (!raw || typeof raw !== "object") return null;
+    const seenAt = cleanTime(raw.seen_at, now);
+    if (!seenAt) return null;
+    const utm = Object.fromEntries(UTM_FIELDS.map(key => [key, cleanParam(raw[key])]));
+    const click = cleanClick(raw.fbclid);
+    if (!click && !Object.values(utm).some(Boolean)) return null;
+    const clickAt = click ? (cleanTime(raw.fbclid_seen_at, now) || seenAt) : null;
+    return {
+      ...utm,
+      fbclid: click,
+      fbclid_seen_at: clickAt,
+      fbc: cleanFbc(raw.fbc, click, now),
+      seen_at: seenAt
+    };
+  }
+
+  function getState(now) {
+    let parsed;
+    try { parsed = JSON.parse(getStorage(STATE_KEY)); } catch (_) {}
+    return { first: cleanTouch(parsed?.first, now), last: cleanTouch(parsed?.last, now) };
+  }
+
+  const params = new URLSearchParams(window.location.search);
+  const now = Date.now();
+  const saved = getState(now);
+  const urlClick = cleanClick(params.get("fbclid"));
+  const sameClick = urlClick && [saved.last, saved.first].find(touch => touch?.fbclid === urlClick);
+  const currentTouch = cleanTouch({
+    ...Object.fromEntries(UTM_FIELDS.map(key => [key, params.get(key)])),
+    fbclid: urlClick,
+    fbclid_seen_at: sameClick?.fbclid_seen_at || now,
+    fbc: cleanFbc(getCookie("_fbc"), urlClick, now) || sameClick?.fbc,
+    seen_at: now
+  }, now);
+  let state = {
+    first: saved.first || saved.last || currentTouch,
+    last: currentTouch || saved.last
   };
-
-  const fbclid = getParam("fbclid");
-  // ВАЖЛИВО: Meta fbc creationTime працює в мілісекундах. Не ділити Date.now() на 1000.
-  const nowTs = String(Date.now());
-
-  ensureExternalId();
-
-  updateStoredMetaCookies();
-  waitForMetaCookies(15, 300);
-
-  const hasAttributionInUrl =
-    Object.values(utm).some(Boolean) || !!fbclid;
-
-  // FIRST TOUCH
-  if (!getLS("meta_first_seen_at") && hasAttributionInUrl) {
-    setLS("meta_first_seen_at", nowTs);
-
-    saveIfExists("meta_first_utm_source", utm.utm_source);
-    saveIfExists("meta_first_utm_medium", utm.utm_medium);
-    saveIfExists("meta_first_utm_campaign", utm.utm_campaign);
-    saveIfExists("meta_first_utm_adset", utm.utm_adset);
-    saveIfExists("meta_first_utm_content", utm.utm_content);
-    saveIfExists("meta_first_utm_term", utm.utm_term);
-    saveIfExists("meta_first_fbclid", fbclid);
+  let externalId = getStorage("meta_external_id");
+  if (!externalId) {
+    externalId = window.crypto?.randomUUID?.() ||
+      "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, function (c) {
+        const r = Math.random() * 16 | 0;
+        return (c === "x" ? r : (r & 0x3 | 0x8)).toString(16);
+      });
+    setStorage("meta_external_id", externalId);
   }
+  if (currentTouch) setStorage(STATE_KEY, JSON.stringify(state));
 
-  // Якщо first_seen_at ще нема взагалі — створи базовий timestamp
-  if (!getLS("meta_first_seen_at")) {
-    setLS("meta_first_seen_at", nowTs);
-  }
-
-  // Окремо зберігаємо точний час отримання fbclid.
-  // Саме цей timestamp використовується як creationTime для fbc.
-  if (fbclid) {
-    if (!getLS("meta_first_fbclid")) {
-      setLS("meta_first_fbclid", fbclid);
-      setLS("meta_first_fbclid_seen_at", nowTs);
+  return function () {
+    const now = Date.now();
+    const recent = getState(now);
+    // Re-read the store so another open landing tab cannot be overwritten by
+    // this tab; keep in-tab state as a fallback if storage is unavailable.
+    if (recent.last && recent.last.seen_at >= (state.last?.seen_at || 0)) state = recent;
+    const observed = getCookie("_fbc");
+    const last = cleanTouch(state.last, now);
+    const first = cleanTouch(state.first, now);
+    // A cookie created asynchronously by Pixel is accepted only if it matches
+    // the click in that very snapshot. Never derive _fbc from the raw click ID.
+    function withCookie(touch) {
+      if (!touch) return null;
+      const fbc = cleanFbc(observed, touch.fbclid, now);
+      return fbc ? { ...touch, fbc } : touch;
     }
-
-    setLS("meta_last_fbclid", fbclid);
-    setLS("meta_last_fbclid_seen_at", nowTs);
-  }
-
-  // LAST TOUCH
-  if (hasAttributionInUrl) {
-    setLS("meta_last_seen_at", nowTs);
-
-    saveIfExists("meta_last_utm_source", utm.utm_source);
-    saveIfExists("meta_last_utm_medium", utm.utm_medium);
-    saveIfExists("meta_last_utm_campaign", utm.utm_campaign);
-    saveIfExists("meta_last_utm_adset", utm.utm_adset);
-    saveIfExists("meta_last_utm_content", utm.utm_content);
-    saveIfExists("meta_last_utm_term", utm.utm_term);
-    saveIfExists("meta_last_fbclid", fbclid);
-  }
-
+    const firstTouch = withCookie(first);
+    const lastTouch = withCookie(last);
+    if ((firstTouch?.fbc !== first?.fbc) || (lastTouch?.fbc !== last?.fbc)) {
+      state = { first: firstTouch, last: lastTouch };
+      setStorage(STATE_KEY, JSON.stringify(state));
+    }
+    const fbp = getCookie("_fbp");
+    return {
+      external_id: externalId,
+      fbp: fbp && /^fb\.\d+\.\d{13}\.\d+$/.test(fbp) ? fbp : null,
+      fbc: lastTouch?.fbc || null,
+      fbclid: lastTouch?.fbclid || null,
+      fbclid_seen_at: lastTouch?.fbclid_seen_at || null,
+      ...Object.fromEntries(UTM_FIELDS.map(key => [key, lastTouch?.[key] || null])),
+      first_seen_at: firstTouch?.seen_at || null,
+      last_seen_at: lastTouch?.seen_at || null,
+      first_touch: firstTouch,
+      last_touch: lastTouch
+    };
+  };
 })();
 
 document.addEventListener("DOMContentLoaded", function () {
@@ -159,14 +154,6 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
-  function getLS(key) {
-    try {
-      return localStorage.getItem(key);
-    } catch (e) {
-      return null;
-    }
-  }
-
   function getNavigationMetrics() {
     const nav = performance.getEntriesByType?.("navigation")?.[0];
     if (!nav) return null;
@@ -178,36 +165,16 @@ document.addEventListener("DOMContentLoaded", function () {
     };
   }
 
-  function buildAttributionPayload() {
-    return {
-      external_id: getLS("meta_external_id"),
-      fbp: getLS("meta_fbp"),
-      fbc: getLS("meta_fbc"),
-      fbclid: getLS("meta_last_fbclid") || getLS("meta_first_fbclid") || null,
-      fbclid_seen_at: Number(
-        getLS("meta_last_fbclid_seen_at") ||
-        getLS("meta_first_fbclid_seen_at")
-      ) || null,
-      utm_source: getLS("meta_last_utm_source") || getLS("meta_first_utm_source") || null,
-      utm_medium: getLS("meta_last_utm_medium") || getLS("meta_first_utm_medium") || null,
-      utm_campaign: getLS("meta_last_utm_campaign") || getLS("meta_first_utm_campaign") || null,
-      utm_adset: getLS("meta_last_utm_adset") || getLS("meta_first_utm_adset") || null,
-      utm_content: getLS("meta_last_utm_content") || getLS("meta_first_utm_content") || null,
-      utm_term: getLS("meta_last_utm_term") || getLS("meta_first_utm_term") || null,
-      first_seen_at: Number(getLS("meta_first_seen_at")) || null,
-      last_seen_at: Number(getLS("meta_last_seen_at")) || null
-    };
-  }
-
   function trackDiagnostic(eventName, details) {
+    const attribution = buildKneeShortAttribution();
     const payload = {
       event_name: eventName,
-      session_id: getLS("meta_external_id"),
+      session_id: attribution.external_id,
       landing_id: window.APP_CONFIG?.landing_id || null,
       pixel_key: window.APP_CONFIG?.pixel_key || null,
       page_url: window.location.origin + window.location.pathname,
       client_event_time_ms: Date.now(),
-      attribution: buildAttributionPayload(),
+      attribution,
       details: details || {}
     };
 
@@ -328,7 +295,7 @@ document.addEventListener("DOMContentLoaded", function () {
         client_clicked_at_ms: clickedAtMs,
         page_loaded_at_ms: PAGE_LOADED_AT_MS,
         navigation: getNavigationMetrics(),
-        attribution: buildAttributionPayload()
+        attribution: buildKneeShortAttribution()
       };
 
       try {
