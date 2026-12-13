@@ -47,7 +47,13 @@
       return;
     }
     // Only the chosen package leaves this origin; no analytics, query tags or session data.
-    location.assign(origin+"/checkout/?plan="+plan);
+    const handoff=document.createElement("a");
+    handoff.href=origin+"/checkout/?plan="+plan+"&start=1";
+    handoff.referrerPolicy="origin";
+    handoff.hidden=true;
+    document.body.appendChild(handoff);
+    handoff.click();
+    handoff.remove();
   }
   document.querySelectorAll(".pay-btn").forEach(button=>button.addEventListener("click",()=>{
     const plan={knee_590:"base",knee_1090:"bundle"}[button.dataset.productId];
