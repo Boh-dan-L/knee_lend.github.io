@@ -70,21 +70,55 @@ const buildKneeShortAttribution = (function () {
     return { first: cleanTouch(parsed?.first, now), last: cleanTouch(parsed?.last, now) };
   }
 
+  // An ad ID identifies the ad, not an individual click. Reuse an earlier
+  // click only for a recent, explicitly tagged return to the same paid ad.
+  const CLICK_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+  const PAID_META_SOURCES = new Set(["meta", "facebook", "fb", "instagram", "ig"]);
+  const PAID_MEDIA = new Set(["paid", "cpc", "paid_social", "paidsocial"]);
+  const META_CONTEXT = ["utm_campaign", "utm_adset", "utm_content"];
+  function isSamePaidMetaAd(previous, next) {
+    const source = next.utm_source?.toLowerCase();
+    const medium = next.utm_medium?.toLowerCase();
+    return !!previous?.fbclid &&
+      PAID_META_SOURCES.has(source) && PAID_MEDIA.has(medium) &&
+      previous.utm_source?.toLowerCase() === source &&
+      previous.utm_medium?.toLowerCase() === medium &&
+      /^[1-9][0-9]+$/.test(next.utm_content || "") &&
+      next.utm_content === previous.utm_content &&
+      META_CONTEXT.every(key => !next[key] || !previous[key] || next[key] === previous[key]);
+  }
+
+  function unexpired(touch, now) {
+    return !!touch?.fbclid &&
+      now - touch.fbclid_seen_at < CLICK_MAX_AGE_MS;
+  }
+
   const params = new URLSearchParams(window.location.search);
   const now = Date.now();
   const saved = getState(now);
+  const urlUtm = Object.fromEntries(UTM_FIELDS.map(key => [key, cleanParam(params.get(key))]));
   const urlClick = cleanClick(params.get("fbclid"));
   const sameClick = urlClick && [saved.last, saved.first].find(touch => touch?.fbclid === urlClick);
+  const hasNonMetaClick = ["gclid", "dclid", "ttclid", "msclkid", "gbraid", "wbraid"].some(key => params.has(key));
+  const nonMetaSource = !!urlUtm.utm_source && !PAID_META_SOURCES.has(urlUtm.utm_source.toLowerCase());
+  const conflictingIdentity = sameClick && UTM_FIELDS.some(key =>
+    key !== "utm_term" && urlUtm[key] && sameClick[key] && urlUtm[key] !== sameClick[key]
+  );
+  const sameAdReturn = !params.has("fbclid") && !hasNonMetaClick &&
+    unexpired(saved.last, now) && isSamePaidMetaAd(saved.last, urlUtm) ? saved.last : null;
+  const previousClick = (!conflictingIdentity && !hasNonMetaClick && !nonMetaSource && sameClick) || sameAdReturn;
+  // Keep first-seen time for an existing click even when new UTM values differ.
+  const click = hasNonMetaClick || nonMetaSource || conflictingIdentity ? null : urlClick || sameAdReturn?.fbclid;
   const currentTouch = cleanTouch({
-    ...Object.fromEntries(UTM_FIELDS.map(key => [key, params.get(key)])),
-    fbclid: urlClick,
-    fbclid_seen_at: sameClick?.fbclid_seen_at || now,
-    fbc: cleanFbc(getCookie("_fbc"), urlClick, now) || sameClick?.fbc,
+    ...Object.fromEntries(UTM_FIELDS.map(key => [key, urlUtm[key] || previousClick?.[key] || null])),
+    fbclid: click,
+    fbclid_seen_at: sameClick?.fbclid_seen_at || sameAdReturn?.fbclid_seen_at || now,
+    fbc: cleanFbc(getCookie("_fbc"), click, now) || previousClick?.fbc,
     seen_at: now
   }, now);
   let state = {
     first: saved.first || saved.last || currentTouch,
-    last: currentTouch || saved.last
+    last: currentTouch || (hasNonMetaClick ? null : saved.last)
   };
   let externalId = getStorage("meta_external_id");
   if (!externalId) {
@@ -95,14 +129,12 @@ const buildKneeShortAttribution = (function () {
       });
     setStorage("meta_external_id", externalId);
   }
-  if (currentTouch) setStorage(STATE_KEY, JSON.stringify(state));
+  if (currentTouch || hasNonMetaClick) setStorage(STATE_KEY, JSON.stringify(state));
 
   return function () {
     const now = Date.now();
     const recent = getState(now);
-    // Re-read the store so another open landing tab cannot be overwritten by
-    // this tab; keep in-tab state as a fallback if storage is unavailable.
-    if (recent.last && recent.last.seen_at >= (state.last?.seen_at || 0)) state = recent;
+    // Don't attribute a checkout in an already-open tab to a different tab.
     const observed = getCookie("_fbc");
     const last = cleanTouch(state.last, now);
     const first = cleanTouch(state.first, now);
@@ -117,15 +149,20 @@ const buildKneeShortAttribution = (function () {
     const lastTouch = withCookie(last);
     if ((firstTouch?.fbc !== first?.fbc) || (lastTouch?.fbc !== last?.fbc)) {
       state = { first: firstTouch, last: lastTouch };
-      setStorage(STATE_KEY, JSON.stringify(state));
+      if (recent.last?.seen_at === last?.seen_at &&
+          recent.last?.fbclid === last?.fbclid &&
+          recent.last?.utm_content === last?.utm_content) {
+        setStorage(STATE_KEY, JSON.stringify(state));
+      }
     }
+    const clickForMeta = unexpired(lastTouch, now) ? lastTouch : null;
     const fbp = getCookie("_fbp");
     return {
       external_id: externalId,
       fbp: fbp && /^fb\.\d+\.\d{13}\.\d+$/.test(fbp) ? fbp : null,
-      fbc: lastTouch?.fbc || null,
-      fbclid: lastTouch?.fbclid || null,
-      fbclid_seen_at: lastTouch?.fbclid_seen_at || null,
+      fbc: clickForMeta?.fbc || null,
+      fbclid: clickForMeta?.fbclid || null,
+      fbclid_seen_at: clickForMeta?.fbclid_seen_at || null,
       ...Object.fromEntries(UTM_FIELDS.map(key => [key, lastTouch?.[key] || null])),
       first_seen_at: firstTouch?.seen_at || null,
       last_seen_at: lastTouch?.seen_at || null,
