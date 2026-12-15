@@ -31,7 +31,21 @@
         url.origin===value&&!url.username&&!url.password&&!url.port?url.origin:null;
     }catch{return null;}
   }
-  function planSelected(plan){
+  const activeButtons=new Map();
+  function reset() {
+    for(const [button,children] of activeButtons) {
+      button.replaceChildren(...children);
+      button.disabled=false;
+      button.removeAttribute("aria-busy");
+    }
+    activeButtons.clear();
+  }
+  window.addEventListener("pageshow",reset);
+  const paymentOrigin=getOrigin();
+  if(paymentOrigin){
+    fetch(paymentOrigin+"/api/v2/warm",{mode:"no-cors",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer"}).catch(()=>{});
+  }
+  function planSelected(plan,button){
     const origin=getOrigin();
     if(!origin) {
       const text="Оплата поки недоступна. Оновіть сторінку та спробуйте ще раз.";
@@ -46,6 +60,14 @@
       }
       return;
     }
+    if(activeButtons.size)return;
+    activeButtons.set(button,[...button.childNodes]);
+    button.disabled=true;
+    button.setAttribute("aria-busy","true");
+    const spinner=document.createElement("span");
+    spinner.className="v2-pay-spinner";
+    spinner.setAttribute("aria-hidden","true");
+    button.replaceChildren(spinner,document.createTextNode("Формуємо платіж…"));
     // Only the chosen package leaves this origin; no analytics, query tags or session data.
     const handoff=document.createElement("a");
     handoff.href=origin+"/checkout/?plan="+plan+"&start=1";
@@ -57,7 +79,7 @@
   }
   document.querySelectorAll(".pay-btn").forEach(button=>button.addEventListener("click",()=>{
     const plan={knee_590:"base",knee_1090:"bundle"}[button.dataset.productId];
-    if(plan)planSelected(plan);
+    if(plan)planSelected(plan,button);
   }));
     document.querySelectorAll(".bs-faq__q").forEach(btn=>{
       const panel=$(btn.getAttribute("aria-controls"));

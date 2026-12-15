@@ -55,3 +55,9 @@
 
 .stage-floating-error{position:fixed;left:1rem;right:1rem;bottom:max(76px,env(safe-area-inset-bottom));z-index:2147483647;max-width:44rem;margin:auto;padding:.8rem 1rem;border-radius:.7rem;border:1px solid #ce8d7c;background:#fff5f1;color:#702f24;font:600 15px/1.4 system-ui,sans-serif;box-shadow:0 5px 22px #0002}
 button[data-creating-checkout="true"]{opacity:.7;cursor:progress}
+
+/* Checkout in progress: keep the button in place until the browser leaves. */
+.pay-btn[aria-busy="true"]{cursor:wait;opacity:1}
+.v2-pay-spinner{display:inline-block;width:.9em;height:.9em;border:.15em solid currentColor;border-inline-end-color:transparent;border-radius:50%;margin-inline-end:.45em;vertical-align:-.08em;animation:v2-pay-spin .65s linear infinite}
+@keyframes v2-pay-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.v2-pay-spinner{animation-duration:1.4s}}
