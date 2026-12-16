@@ -43,7 +43,7 @@
   window.addEventListener("pageshow",reset);
   const paymentOrigin=getOrigin();
   if(paymentOrigin){
-    fetch(paymentOrigin+"/api/v2/warm",{mode:"no-cors",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer"}).catch(()=>{});
+    fetch(paymentOrigin+"/v2-knee/api/v2/warm",{mode:"no-cors",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer"}).catch(()=>{});
   }
   function planSelected(plan,button){
     const origin=getOrigin();
@@ -70,7 +70,7 @@
     button.replaceChildren(spinner,document.createTextNode("Формуємо платіж…"));
     // Only the chosen package leaves this origin; no analytics, query tags or session data.
     const handoff=document.createElement("a");
-    handoff.href=origin+"/checkout/?plan="+plan+"&start=1";
+    handoff.href=origin+"/v2-knee/checkout/?plan="+plan+"&start=1";
     handoff.referrerPolicy="origin";
     handoff.hidden=true;
     document.body.appendChild(handoff);
