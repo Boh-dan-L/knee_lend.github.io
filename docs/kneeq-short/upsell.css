@@ -1,0 +1,29 @@
+/* Scoped to the new block and the two new Knee Shorts receipts. */
+.knee-short .review-inline,.knee-short.ks-receipt{color:#fff;background:#10203d}
+.knee-short .review-inline{box-sizing:border-box;padding:clamp(16px,3vw,23px);margin-bottom:clamp(20px,3vw,34px);border:1px solid #374a68;border-radius:16px}
+.review-inline h2{font-size:clamp(20px,2.5vw,26px);margin:.24em 0}
+.review-inline p{margin:.35em 0;color:#e2eaf8}
+.review-inline .review-inline__eyebrow,.ks-kicker{color:#ffd265;text-transform:uppercase;font-weight:800;font-size:.77rem;letter-spacing:.07em}
+.review-inline__bottom{margin-top:12px;padding-top:10px;border-top:1px solid #ffffff40;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.review-inline__price strong,.ks-price strong{color:#ffd265;font-weight:800}
+.review-inline__price strong{display:block}
+.review-inline__cta,.ks-outline{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;border:1px solid #ffd265;border-radius:12px;padding:8px 16px;color:#ffd265;background:transparent;font:700 1rem/1.25 system-ui,sans-serif;text-decoration:none;cursor:pointer}
+.review-inline__cta:hover,.ks-outline:hover{background:#ffd265;color:#201001}
+.ks-receipt{min-height:100vh;margin:0;font:400 1rem/1.55 var(--ff-base,system-ui,sans-serif);background:radial-gradient(ellipse at 70% 0,#223b63,#101e37 65%)!important}
+.ks-receipt__wrap{box-sizing:border-box;width:min(100%,740px);margin:auto;padding:clamp(22px,6vw,54px) 16px 32px}
+.ks-access,.ks-card{margin-bottom:18px;padding:clamp(18px,4vw,28px);border-radius:16px}
+.ks-access{padding-inline:0}
+.ks-card{border:1px solid #ffffff40;background:#ffffff0c}
+.ks-receipt h1,.ks-receipt h2{margin:0 0 .35em;line-height:1.16;color:inherit;text-wrap:balance}
+.ks-receipt h1{font-size:clamp(29px,6vw,44px)}
+.ks-receipt h2{font-size:clamp(22px,4vw,27px)}
+.ks-receipt p{margin:0 0 .8em}
+.ks-receipt ol{padding-left:1.4em;margin-bottom:1.2em}
+.ks-receipt li+li{margin-top:.55em}
+.ks-receipt .short-cta{box-sizing:border-box;text-decoration:none}
+.ks-price{display:flex;align-items:baseline;flex-wrap:wrap;gap:.55em;font-size:clamp(24px,5vw,32px);margin:12px 0!important}
+.ks-price del{font-size:.64em;color:#d9e3f5}
+.ks-actions{display:flex;gap:10px;align-items:stretch;flex-wrap:wrap}
+.ks-support,.ks-support a{color:#d9e3f5}
+.ks-receipt .knee-modal h2{color:inherit}
+@media(max-width:540px){.ks-receipt .ks-actions .short-cta{width:100%}.ks-receipt__wrap{padding-top:16px}}

@@ -1,0 +1,37 @@
+<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Дякуємо за покупку · Відновлення коліна</title><link rel="stylesheet" href="/kneeq/knee.css?v=14"><link rel="stylesheet" href="/kneeq-short/short.css"><link rel="stylesheet" href="/kneeq-short/upsell.css"><script>
+(function () {
+  var h=new URLSearchParams(location.hash.slice(1)), k=h.get('ks');
+  if (!k) return;
+  // Remove the checkout credential before any marketing script can load.
+  history.replaceState(null,'',location.pathname+location.search);
+  try { sessionStorage.setItem('knee_short_checkout_key',k); } catch (_) {}
+  window.kneeShortCheckoutKey=k;
+})();
+</script><script defer src="/kneeq-short/upsell-dialog.js"></script><script defer src="/kneeq-short/upsell-pay.js"></script></head><body class="landing-v4 knee-short ks-receipt"><main class="ks-receipt__wrap"><p id="ks-verify" role="status">Перевіряємо підтвердження оплати…</p><div id="ks-paid" hidden><section class="ks-access" aria-labelledby="base-title">
+<p class="ks-kicker">Курс «Відновлення коліна»</p>
+<h1 id="base-title">Оплату підтверджено</h1>
+<p>Відкрити програму можна одразу за кнопкою нижче.</p>
+<a class="short-cta" href="https://t.me/Knee2Rehab_bot?start=26kneebot">Перейти до програми в Telegram</a>
+</section>
+<section class="ks-card" id="upsell" aria-labelledby="upsell-title">
+<h2 id="upsell-title">Персональний розбір від автора</h2>
+<p>Не знаєте, з чого почати? Перегляну вашу ситуацію й підкажу, як почати курс та адаптувати вправи у вашому випадку.</p>
+<p class="ks-price"><strong>500 грн</strong> <del>1 000 грн</del></p>
+<form method="post" action="#" id="upgrade-form">
+<input type="hidden" name="plan" value="upgrade">
+<div class="ks-actions"><button class="short-cta" type="submit">Придбати за 500 грн</button><button class="ks-outline" type="button" data-open-dialog="upgrade-offer" aria-haspopup="dialog" aria-controls="upgrade-offer">Детальніше</button></div>
+</form></section>
+<p class="ks-support">Виникли труднощі? <a href="https://t.me/bogdanrehab" data-preview-link="/demo/contact/">Напишіть у Telegram</a></p><p id="ks-message" aria-live="polite"></p></div></main><dialog id="upgrade-offer" class="knee-modal" aria-labelledby="upgrade-offer-title"><button type="button" class="knee-close" data-close-dialog aria-label="Закрити">×</button><section class="knee-personal-content"><div class="lp-shell lp-personal"><div class="lp-personal__content"><h2 id="upgrade-offer-title">Персональний розбір від автора</h2><p class="lp-personal__lead">Ви вже маєте доступ до курсу. Розбір допоможе зрозуміти, з чого почати та як адаптувати програму під вашу ситуацію.</p>
+<ul class="lp-checks" role="list">
+<li>Розбір анамнезу, історії болю та ваших цілей</li>
+<li>Перегляд МРТ, висновків або інших документів, якщо вони є</li>
+<li>Аналіз простих рухових тестів за надісланими відео</li>
+<li>Рекомендації щодо старту й проходження програми</li>
+<li>Відповіді на запитання та повторний зв’язок через 2 тижні</li>
+</ul>
+<div class="lp-format-note">
+<span class="lp-format-note__label">Як проходить взаємодія</span>
+<strong>Без дзвінків — у форматі переписки та голосових повідомлень у Telegram</strong>
+<p>Ви надсилаєте інформацію, документи та відео у зручний час. Богдан особисто переглядає матеріали та дає акценти для вашого старту.</p>
+</div>
+<p>Після оплати відкриється анкета. Заповніть її, щоб Богдан міг підготувати рекомендації.</p></div></div><button type="submit" form="upgrade-form" class="short-cta" id="upgrade-pay">Придбати за 500 грн</button></section></dialog></body></html>
