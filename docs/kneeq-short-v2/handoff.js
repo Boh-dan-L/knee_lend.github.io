@@ -45,6 +45,19 @@
   if(paymentOrigin){
     fetch(paymentOrigin+"/v2-knee/api/v2/warm",{mode:"no-cors",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer"}).catch(()=>{});
   }
+  function attributionFragment(){
+    const params=new URLSearchParams(location.search);
+    const take=k=>{const values=params.getAll(k);return values.length===1?values[0]:"";};
+    const src=take("utm_source").toLowerCase(), medium=take("utm_medium").toLowerCase();
+    const campaign=take("utm_campaign"), ad=take("utm_content"), aset=take("utm_adset");
+    if(["gclid","dclid","ttclid","msclkid","gbraid","wbraid"].some(k=>params.has(k)))return "";
+    if(!["meta","facebook","fb","instagram","ig"].includes(src)||
+       !["paid","cpc","paid_social","paidsocial"].includes(medium)||
+       !/^[1-9][0-9]{11,23}$/.test(campaign)||! /^[1-9][0-9]{11,23}$/.test(ad))return "";
+    const out={utm_source:src,utm_medium:medium,utm_campaign:campaign,utm_content:ad};
+    if(/^[1-9][0-9]{11,23}$/.test(aset))out.utm_adset=aset;
+    return "#"+new URLSearchParams(out).toString();
+  }
   function planSelected(plan,button){
     const origin=getOrigin();
     if(!origin) {
@@ -70,7 +83,7 @@
     button.replaceChildren(spinner,document.createTextNode("Формуємо платіж…"));
     // Only the chosen package leaves this origin; no analytics, query tags or session data.
     const handoff=document.createElement("a");
-    handoff.href=origin+"/v2-knee/checkout/?plan="+plan+"&start=1";
+    handoff.href=origin+"/v2-knee/checkout/?plan="+plan+"&start=1"+attributionFragment();
     handoff.referrerPolicy="origin";
     handoff.hidden=true;
     document.body.appendChild(handoff);
